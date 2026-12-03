@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Teste do Pix | QI Lab</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#0b0905;color:#f4efe6;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:24px 16px}
+main{width:100%;max-width:440px}
+h1{font-size:24px;margin:0 0 6px}
+p{margin:0 0 16px;color:#b9ad98}
+button{font:inherit;font-weight:700;width:100%;padding:16px;border:0;border-radius:14px;background:#f5a300;color:#1a1100;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+button.alt{background:#2a2216;color:#f4efe6;margin-top:8px}
+.box{border:1px solid #3a2f1a;background:#16120b;border-radius:14px;padding:14px;margin-top:16px;overflow-wrap:anywhere}
+.ok{border-color:#2f6b3f;color:#8ee6a4}
+.bad{border-color:#7a2f2f;color:#ff9a9a}
+.qr{display:block;margin:0 auto 14px;background:#fff;padding:12px;border-radius:14px;width:244px;height:244px}
+input{font:inherit;width:100%;padding:14px;border-radius:12px;border:1px solid #3a2f1a;background:#0b0905;color:#f4efe6;margin-bottom:10px}
+a{color:#f5a300}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Teste do Pix</h1>
+  <p>Gera um Pix real de R$ 5,00 neste endereço, sem precisar fazer o quiz.</p>
+  <button id="go">Gerar Pix de R$ 5,00</button>
+  <div id="log" class="box" hidden role="status"></div>
+  <div id="pix" class="box" hidden>
+    <img id="qr" class="qr" alt="QR Code do Pix">
+    <input id="cd" readonly aria-label="Código Pix copia e cola">
+    <button id="cp" type="button">Copiar código Pix</button>
+    <p id="irr" hidden style="margin:14px 0 0"><a href="https://qilab.com.br/resultado/">Abrir a página de resultado</a></p>
+  </div>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},T=0,ID=null;
+function msg(t,c){var e=$("log");e.className="box "+(c||"");e.textContent=t;e.hidden=false}
+function api(u,o){return fetch(u,o).then(function(r){return r.text().then(function(t){var d=null;try{d=JSON.parse(t)}catch(e){}return{ok:r.ok,status:r.status,d:d}})})}
+function reset(){var b=$("go");b.disabled=false;b.textContent="Gerar Pix de R$ 5,00"}
+function check(){
+api("/api/status?id="+encodeURIComponent(ID)).then(function(r){
+var s=r.d&&r.d.status;
+if(r.d&&r.d.paid){clearInterval(T);msg("✅ Pagamento aprovado! No site de verdade, a pessoa seria levada agora para https://qilab.com.br/resultado/","ok");$("irr").hidden=false;reset()}
+else if(s==="cancelled"||s==="rejected"){clearInterval(T);msg("⚠️ Esse Pix expirou. Gere outro.","bad");reset()}
+}).catch(function(){})}
+function show(d){
+ID=d.id;
+$("qr").src="data:image/png;base64,"+String(d.qr_code_base64||"").replace(/[^A-Za-z0-9+\/=]/g,"");
+$("cd").value=d.qr_code;$("irr").hidden=true;$("pix").hidden=false;
+$("go").disabled=false;$("go").textContent="Gerar outro Pix";
+msg("✅ O Pix foi gerado. Aguardando o pagamento…","ok");
+clearInterval(T);T=setInterval(check,2000)}
+$("go").onclick=function(){
+var b=this;b.disabled=true;b.textContent="Gerando Pix…";clearInterval(T);$("pix").hidden=true;
+api("/api/pix",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){
+if(r.status===404&&!r.d)throw new Error("A rota /api/pix não existe. A pasta api não subiu para o GitHub, então a Vercel não a publicou.");
+if(r.d&&r.d.error==="missing_token")throw new Error("Falta a variável MP_ACCESS_TOKEN na Vercel, ou faltou fazer um novo deploy depois de criá-la.");
+if(r.d&&r.d.error==="mp_error")throw new Error("O Mercado Pago recusou criar o Pix. Confira se usou o Access Token de produção e se a conta tem chave Pix. O motivo exato aparece na Vercel, aba Logs.");
+if(!r.ok||!r.d||!r.d.qr_code)throw new Error("Resposta inesperada ("+r.status+"). Veja a aba Logs na Vercel.");
+show(r.d)}).catch(function(e){msg("❌ "+e.message,"bad");reset()})};
+$("cp").onclick=function(){
+var b=this,t=$("cd").value;
+function ok(){b.textContent="Código copiado ✓";setTimeout(function(){b.textContent="Copiar código Pix"},2000)}
+function fb(){var i=$("cd");i.focus();i.select();i.setSelectionRange(0,i.value.length);try{if(document.execCommand("copy"))ok()}catch(e){}}
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb()};
+})();
+</script>
+</body>
+</html>
